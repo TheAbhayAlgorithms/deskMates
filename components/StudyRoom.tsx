@@ -555,7 +555,38 @@ function ParticipantTile({
         <p className="font-medium">{participant.name || "Student"}</p>
         <p className="truncate text-xs text-white/70">{participant.metadata ? JSON.parse(participant.metadata).studyGoal || goal : goal}</p>
         <p className="text-xs">{micEnabled ? "Mic on" : "Mic off"}</p>
+        {!participant.isLocal ? (
+          <div className="mt-2 flex gap-2">
+            <button type="button" onClick={() => setReportOpen((open) => !open)} className="rounded-md bg-white/15 px-2 py-1 text-xs">
+              Report
+            </button>
+            <button type="button" onClick={onHide} className="rounded-md bg-white/15 px-2 py-1 text-xs">
+              Hide
+            </button>
+          </div>
+        ) : null}
       </div>
+      {reportOpen ? (
+        <form
+          action={submitReport}
+          className="absolute inset-x-3 bottom-16 rounded-lg bg-white p-3 text-zinc-900 shadow-xl"
+        >
+          <label htmlFor={`reason-${participant.identity}`} className="block text-xs font-medium">Reason</label>
+          <select id={`reason-${participant.identity}`} name="reason" required className="mt-1 w-full rounded-md border border-zinc-300 px-2 py-1.5 text-sm">
+            <option value="Harassment">Harassment</option>
+            <option value="Inappropriate behaviour">Inappropriate behaviour</option>
+            <option value="Recording without consent">Recording without consent</option>
+            <option value="Nudity or sexual content">Nudity or sexual content</option>
+            <option value="Other">Other</option>
+          </select>
+          <label htmlFor={`note-${participant.identity}`} className="mt-2 block text-xs font-medium">Note</label>
+          <textarea id={`note-${participant.identity}`} name="note" maxLength={500} rows={2} className="mt-1 w-full rounded-md border border-zinc-300 px-2 py-1.5 text-sm" />
+          <button type="submit" disabled={reporting} className="mt-2 w-full rounded-md bg-indigo-600 px-2 py-1.5 text-xs font-medium text-white">
+            {reporting ? "Submitting..." : "Submit report"}
+          </button>
+        </form>
+      ) : null}
+      {reportMessage ? <p role="status" className="absolute left-3 top-3 rounded-md bg-black/70 px-2 py-1 text-xs text-white">{reportMessage}</p> : null}
     </article>
   );
 }
