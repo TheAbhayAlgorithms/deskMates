@@ -56,3 +56,26 @@ Open video study rooms built with Next.js, PostgreSQL, Prisma, and LiveKit.
    ```
 
 Visit `/signin`, sign in with Google, and complete `/onboarding`. Banned users are prevented from completing onboarding or joining rooms.
+
+## LiveKit setup
+
+For a local LiveKit server:
+
+```dotenv
+LIVEKIT_URL="ws://localhost:7880"
+NEXT_PUBLIC_LIVEKIT_URL="ws://localhost:7880"
+LIVEKIT_API_KEY="devkey"
+LIVEKIT_API_SECRET="secret"
+```
+
+For LiveKit Cloud, use the WebSocket URL and API credentials from your project. Only environment values need to change.
+
+After configuring LiveKit and PostgreSQL:
+
+```bash
+npm run db:push
+npm run db:seed
+npm run dev
+```
+
+Open a room, complete the pre-join preview, then join. The server issues a 10-minute token using the signed-in database user ID. The Silent Study room does not receive microphone publishing permission.
