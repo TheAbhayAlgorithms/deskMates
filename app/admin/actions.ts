@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 function isAdmin(sessionEmail: string | null | undefined) {
   const admins = (process.env.ADMIN_EMAILS ?? "")
     .split(",")
-    .map((email) => email.trim().toLower().());
+    .map((email) => email.trim().toLowerCase());
   return Boolean(sessionEmail && admins.includes(sessionEmail.toLower()));
 }
 

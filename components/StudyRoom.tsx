@@ -15,6 +15,7 @@ import {
 
 type StudyRoomProps = {
   slug: string;
+  roomId: string;
   name: string;
   topic: string;
   micDisabled: boolean;

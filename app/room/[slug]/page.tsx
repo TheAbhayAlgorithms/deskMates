@@ -22,6 +22,7 @@ export default async function RoomPage({
   return (
     <StudyRoom
       slug={room.slug}
+      roomId={room.id}
       name={room.name}
       topic={room.topic}
       micDisabled={room.micDisabled}
