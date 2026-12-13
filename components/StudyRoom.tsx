@@ -76,6 +76,7 @@ export function StudyRoom(props: StudyRoomProps) {
       window.removeEventListener("beforeunload", onBeforeUnload);
       stopTracks(previewTracksRef.current);
       stopTracks(localTracksRef.current);
+      micContextRef.current?.close().catch(() => undefined);
       roomRef.current?.disconnect();
     };
   }, []);
@@ -234,6 +235,7 @@ export function StudyRoom(props: StudyRoomProps) {
 
   async function joinRoom() {
     setPreviewError("");
+    stopMicMeter();
     stopTracks(previewTracksRef.current);
     previewTracksRef.current = [];
 
@@ -503,4 +505,13 @@ function deviceErrorMessage(error: unknown) {
     }
   }
   return "This device could not be started.";
+}
+
+function formatDuration(totalSeconds: number) {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return [hours, minutes, seconds]
+    .map((value) => String(value).padStart(2, "0"))
+    .join(":");
 }
