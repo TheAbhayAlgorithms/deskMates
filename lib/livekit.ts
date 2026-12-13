@@ -6,7 +6,7 @@ export function getRoomServiceClient() {
   const apiSecret = process.env.LIVEKIT_API_SECRET;
 
   if (!url || !apiKey || !apiSecret) {
-    throw new Error("LiveKit environment variables are not configured.");
+    throw new Error("LIVEKIT_CONFIGURATION_MISSING");
   }
 
   const httpUrl = url.replace(/^wss:/, "https:").replace(/^ws:/, "http:");

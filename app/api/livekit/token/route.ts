@@ -96,7 +96,11 @@ export async function POST(request: NextRequest) {
       micDisabled: room.micDisabled,
     });
   } catch (error) {
-    console.error("Failed to create LiveKit token:", error);
+    if (
+      !(error instanceof Error && error.message === "LIVEKIT_CONFIGURATION_MISSING")
+    ) {
+      console.error("Failed to create LiveKit token:", error);
+    }
     return NextResponse.json(
       { error: "Unable to join this room. Please try again." },
       { status: 503 },

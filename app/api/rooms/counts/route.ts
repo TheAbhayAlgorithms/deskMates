@@ -2,6 +2,17 @@ import { getRoomServiceClient } from "@/lib/livekit";
 import { NextResponse } from "next/server";
 
 export async function GET() {
+  if (
+    !process.env.LIVEKIT_URL ||
+    !process.env.LIVEKIT_API_KEY ||
+    !process.env.LIVEKIT_API_SECRET
+  ) {
+    return NextResponse.json(
+      { error: "Live counts are unavailable." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   try {
     const roomService = getRoomServiceClient();
     const rooms = await roomService.listRooms();
@@ -34,7 +45,11 @@ export async function GET() {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
-    console.error("Failed to load LiveKit room counts:", error);
+    if (
+      !(error instanceof Error && error.message === "LIVEKIT_CONFIGURATION_MISSING")
+    ) {
+      console.error("Failed to load LiveKit room counts:", error);
+    }
     return NextResponse.json(
       { error: "Live counts are unavailable." },
       { status: 503, headers: { "Cache-Control": "no-store" } },

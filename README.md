@@ -115,3 +115,5 @@ npm run build
    ```http
    Authorization: Bearer <CRON_SECRET>
    ```
+
+   The included `vercel.json` configures the same request hourly on Vercel.
