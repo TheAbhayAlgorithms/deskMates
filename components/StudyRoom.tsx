@@ -1,0 +1,351 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  LocalAudioTrack,
+  LocalTrack,
+  LocalVideoTrack,
+  Participant,
+  Room,
+  RoomEvent,
+  Track,
+  createLocalAudioTrack,
+  createLocalVideoTrack,
+} from "livekit-client";
+
+type StudyRoomProps = {
+  slug: string;
+  name: string;
+  topic: string;
+  micDisabled: boolean;
+  displayName: string;
+  userId: string;
+};
+
+function stopTracks(tracks: LocalTrack[]) {
+  tracks.forEach((track) => track.stop());
+}
+
+export function StudyRoom(props: StudyRoomProps) {
+  const previewVideoRef = useRef<HTMLVideoElement>(null);
+  const previewTracksRef = useRef<LocalTrack[]>([]);
+  const roomRef = useRef<Room | null>(null);
+  const localTracksRef = useRef<LocalTrack[]>([]);
+  const [stage, setStage] = useState<"prejoin" | "room">("prejoin");
+  const [cameraEnabled, setCameraEnabled] = useState(false);
+  const [micEnabled, setMicEnabled] = useState(false);
+  const [cameraDevice, setCameraDevice] = useState("");
+  const [micDevice, setMicDevice] = useState("");
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [previewError, setPreviewError] = useState("");
+  const [goal, setGoal] = useState("");
+  const [participants, setParticipants] = useState<Participant[]>([]);
+  const [reconnecting, setReconnecting] = useState(false);
+
+  useEffect(() => {
+    navigator.mediaDevices?.enumerateDevices().then((list) => setDevices(list));
+  }, []);
+
+  useEffect(() => {
+    function onVisibility() {
+      if (document.visibilityState === "hidden") {
+        stopTracks(localTracksRef.current);
+        roomRef.current?.disconnect();
+      }
+    }
+    function onPageHide() {
+      stopTracks(localTracksRef.current);
+      roomRef.current?.disconnect();
+    }
+    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+      stopTracks(previewTracksRef.current);
+      stopTracks(localTracksRef.current);
+      roomRef.current?.disconnect();
+    };
+  }, []);
+
+  async function startCamera() {
+    setPreviewError("");
+    try {
+      const track = await createLocalVideoTrack({
+        deviceId: cameraDevice || undefined,
+        resolution: { width: 640, height: 360, frameRate: 20 },
+      });
+      previewTracksRef.current
+        .filter((item) => item instanceof LocalVideoTrack)
+        .forEach((item) => item.stop());
+      previewTracksRef.current = previewTracksRef.current.filter(
+        (item) => !(item instanceof LocalVideoTrack),
+      );
+      previewTracksRef.current.push(track);
+      if (previewVideoRef.current) {
+        track.attach(previewVideoRef.current);
+      }
+      setCameraEnabled(true);
+    } catch (error) {
+      setPreviewError(deviceErrorMessage(error));
+      setCameraEnabled(false);
+    }
+  }
+
+  function stopPreviewCamera() {
+    previewTracksRef.current
+      .filter((track) => track instanceof LocalVideoTrack)
+      .forEach((track) => track.stop());
+    previewTracksRef.current = previewTracksRef.current.filter(
+      (track) => !(track instanceof LocalVideoTrack),
+    );
+    setCameraEnabled(false);
+  }
+
+  async function togglePreviewMic() {
+    setPreviewError("");
+    if (micEnabled) {
+      previewTracksRef.current
+        .filter((track) => track instanceof LocalAudioTrack)
+        .forEach((track) => track.stop());
+      previewTracksRef.current = previewTracksRef.current.filter(
+        (track) => !(track instanceof LocalAudioTrack),
+      );
+      setMicEnabled(false);
+      return;
+    }
+    if (props.micDisabled) return;
+    try {
+      const track = await createLocalAudioTrack({
+        deviceId: micDevice || undefined,
+      });
+      previewTracksRef.current.push(track);
+      setMicEnabled(true);
+    } catch (error) {
+      setPreviewError(deviceErrorMessage(error));
+      setMicEnabled(false);
+    }
+  }
+
+  function syncParticipants(room: Room) {
+    setParticipants([room.localParticipant, ...room.remoteParticipants.values()]);
+  }
+
+  async function joinRoom() {
+    setPreviewError("");
+    stopTracks(previewTracksRef.current);
+    previewTracksRef.current = [];
+
+    try {
+      const response = await fetch("/api/livekit/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: props.slug, studyGoal: goal }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Unable to join.");
+      if (!data.livekitUrl) throw new Error("LiveKit URL is not configured.");
+
+      const room = new Room({
+        adaptiveStream: true,
+        dynacast: true,
+        disconnectOnPageLeave: true,
+        publishDefaults: {
+          stopMicTrackOnMute: true,
+          simulcast: true,
+        },
+      });
+      roomRef.current = room;
+      room.on(RoomEvent.Reconnecting, () => setReconnecting(true));
+      room.on(RoomEvent.Reconnected, () => setReconnecting(false));
+      room.on(RoomEvent.ParticipantConnected, () => syncParticipants(room));
+      room.on(RoomEvent.ParticipantDisconnected, () => syncParticipants(room));
+
+      await room.connect(data.livekitUrl, data.token);
+      room.localParticipant.setMetadata(JSON.stringify({ studyGoal: goal }));
+
+      const localTracks: LocalTrack[] = [];
+      if (cameraEnabled) {
+        const camera = await createLocalVideoTrack({
+          deviceId: cameraDevice || undefined,
+          resolution: { width: 640, height: 360, frameRate: 20 },
+        });
+        await room.localParticipant.publishTrack(camera);
+        localTracks.push(camera);
+      }
+      if (micEnabled && !props.micDisabled) {
+        const mic = await createLocalAudioTrack({
+          deviceId: micDevice || undefined,
+        });
+        await room.localParticipant.publishTrack(mic);
+        localTracks.push(mic);
+      }
+      localTracksRef.current = localTracks;
+      syncParticipants(room);
+      setStage("room");
+    } catch (error) {
+      setPreviewError(error instanceof Error ? error.message : "Unable to join the room.");
+      setStage("prejoin");
+    }
+  }
+
+  async function toggleCamera() {
+    const publication = roomRef.current?.localParticipant.getTrackPublication(Track.Source.Camera);
+    if (publication?.track) {
+      await roomRef.current?.localParticipant.setCameraEnabled(false);
+      publication.track.stop();
+      setCameraEnabled(false);
+    } else {
+      const enabled = await roomRef.current?.localParticipant.setCameraEnabled(true);
+      if (enabled) setCameraEnabled(true);
+    }
+  }
+
+  async function toggleMic() {
+    if (props.micDisabled) return;
+    const publication = roomRef.current?.localParticipant.getTrackPublication(Track.Source.Microphone);
+    if (publication?.track) {
+      await roomRef.current?.localParticipant.setMicrophoneEnabled(false);
+      setMicEnabled(false);
+    } else {
+      await roomRef.current?.localParticipant.setMicrophoneEnabled(true);
+      setMicEnabled(true);
+    }
+  }
+
+  function leaveRoom() {
+    stopTracks(localTracksRef.current);
+    localTracksRef.current = [];
+    roomRef.current?.disconnect();
+    roomRef.current = null;
+    window.location.href = "/";
+  }
+
+  if (stage === "prejoin") {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-5xl items-center gap-8 px-6 py-10 lg:flex-row flex-col">
+        <section className="w-full lg:w-2/3">
+          <div className="relative aspect-video overflow-hidden rounded-2xl bg-zinc-950">
+            {cameraEnabled ? (
+              <video ref={previewVideoRef} autoPlay muted playsInline className="h-full w-full object-cover" />
+            ) : (
+              <div className="flex h-full items-center justify-center text-sm text-zinc-400">Camera off</div>
+            )}
+          </div>
+          <div className="mt-4 flex gap-3">
+            <button type="button" onClick={cameraEnabled ? stopPreviewCamera : startCamera} className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm dark:border-zinc-700">
+              Camera {cameraEnabled ? "off" : "on"}
+            </button>
+            <button type="button" onClick={togglePreviewMic} disabled={props.micDisabled} className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm disabled:opacity-50 dark:border-zinc-700">
+              Mic {micEnabled ? "off" : "on"}
+            </button>
+          </div>
+        </section>
+        <section className="w-full lg:w-1/3">
+          <p className="text-sm font-medium text-indigo-600">{props.topic}</p>
+          <h1 className="mt-2 text-3xl font-semibold">{props.name}</h1>
+          {props.micDisabled ? <p className="mt-3 text-sm text-zinc-500">Microphones are disabled in this room.</p> : null}
+          {previewError ? <p role="alert" className="mt-4 text-sm text-red-600">{previewError}</p> : null}
+          <div className="mt-6">
+            <label htmlFor="camera-device" className="block text-sm font-medium">Camera</label>
+            <select id="camera-device" value={cameraDevice} onChange={(event) => setCameraDevice(event.target.value)} className="mt-2 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-950">
+              <option value="">Default camera</option>
+              {devices.filter((device) => device.kind === "videoinput").map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label || "Camera"}</option>)}
+            </select>
+          </div>
+          {!props.micDisabled ? (
+            <div className="mt-4">
+              <label htmlFor="mic-device" className="block text-sm font-medium">Microphone</label>
+              <select id="mic-device" value={micDevice} onChange={(event) => setMicDevice(event.target.value)} className="mt-2 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-950">
+                <option value="">Default microphone</option>
+                {devices.filter((device) => device.kind === "audioinput").map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label || "Microphone"}</option>)}
+              </select>
+            </div>
+          ) : null}
+          <div className="mt-4">
+            <label htmlFor="goal" className="block text-sm font-medium">What are you studying today?</label>
+            <input id="goal" value={goal} onChange={(event) => setGoal(event.target.value.slice(0, 60))} maxLength={60} className="mt-2 w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-2.5 dark:border-zinc-700" />
+            <p className="mt-1 text-right text-xs text-zinc-500">{goal.length}/60</p>
+          </div>
+          <button type="button" onClick={joinRoom} className="mt-6 w-full rounded-lg bg-indigo-600 px-4 py-3 font-medium text-white hover:bg-indigo-700">
+            Join room
+          </button>
+        </section>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen px-4 py-6">
+      {reconnecting ? <p role="status" className="mb-4 rounded-lg bg-amber-100 px-4 py-2 text-sm text-amber-900">Reconnecting...</p> : null}
+      {participants.length === 1 ? (
+        <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
+          You're the first one here. Share the link or keep studying, others can join anytime.
+        </p>
+      ) : null}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {participants.map((participant) => (
+          <ParticipantTile key={participant.identity} participant={participant} goal={goal} />
+        ))}
+      </div>
+      <div className="fixed bottom-5 left-1/2 flex -translate-x-1/2 gap-2 rounded-full border border-zinc-200 bg-white p-2 shadow-lg dark:border-zinc-800 dark:bg-zinc-950">
+        {!props.micDisabled ? (
+          <button type="button" onClick={toggleMic} className="rounded-full px-3 py-2 text-sm" aria-label={micEnabled ? "Turn microphone off" : "Turn microphone on"}>
+            Mic {micEnabled ? "on" : "off"}
+          </button>
+        ) : null}
+        <button type="button" onClick={toggleCamera} className="rounded-full px-3 py-2 text-sm" aria-label={cameraEnabled ? "Turn camera off" : "Turn camera on"}>
+          Camera {cameraEnabled ? "on" : "off"}
+        </button>
+        <button type="button" onClick={() => void navigator.clipboard.writeText(window.location.href)} className="rounded-full px-3 py-2 text-sm">Copy link</button>
+        <button type="button" onClick={leaveRoom} className="rounded-full bg-red-600 px-3 py-2 text-sm text-white">Leave</button>
+      </div>
+    </main>
+  );
+}
+
+function ParticipantTile({ participant, goal }: { participant: Participant; goal: string }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const publication = participant.getTrackPublication(Track.Source.Camera);
+
+  useEffect(() => {
+    const track = publication?.track;
+    const element = videoRef.current;
+    if (!element || !track) return;
+    track.attach(element);
+    return () => track.detach(element);
+  }, [publication]);
+
+  const micEnabled = participant.getTrackPublication(Track.Source.Microphone)?.isMuted === false;
+  const videoEnabled = Boolean(publication?.track && publication.isSubscribed);
+
+  return (
+    <article className="relative aspect-video overflow-hidden rounded-2xl bg-zinc-900">
+      {videoEnabled ? (
+        <video ref={videoRef} autoPlay muted={participant.isLocal} playsInline className="h-full w-full object-cover" />
+      ) : (
+        <div className="flex h-full items-center justify-center text-zinc-400">Camera off</div>
+      )}
+      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 p-3 text-white">
+        <p className="font-medium">{participant.name || "Student"}</p>
+        <p className="truncate text-xs text-white/70">{participant.metadata ? JSON.parse(participant.metadata).studyGoal || goal : goal}</p>
+        <p className="text-xs">{micEnabled ? "Mic on" : "Mic off"}</p>
+      </div>
+    </article>
+  );
+}
+
+function deviceErrorMessage(error: unknown) {
+  if (error instanceof DOMException) {
+    if (error.name === "NotAllowedError" || error.name === "PermissionDeniedError") {
+      return "Camera or microphone permission was denied.";
+    }
+    if (error.name === "NotFoundError" || error.name === "DevicesNotFoundError") {
+      return "No camera or microphone was found.";
+    }
+    if (error.name === "NotReadableError" || error.name === "TrackStartError") {
+      return "The camera or microphone is in use by another application.";
+    }
+  }
+  return "This device could not be started.";
+}
