@@ -10,7 +10,7 @@ function isAdmin(sessionEmail: string | null | undefined) {
   const admins = (process.env.ADMIN_EMAILS ?? "")
     .split(",")
     .map((email) => email.trim().toLowerCase());
-  return Boolean(sessionEmail && admins.includes(sessionEmail.toLower()));
+  return Boolean(sessionEmail && admins.includes(sessionEmail.toLowerCase()));
 }
 
 async function requireAdmin() {

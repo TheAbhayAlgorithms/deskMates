@@ -14,8 +14,8 @@ export default async function AdminPage() {
   const session = await auth();
   const admins = (process.env.ADMIN_EMAILS ?? "")
     .split(",")
-    .map((email) => email.trim().toLower());
-  if (!session?.user?.email || !admins.includes(session.user.email.toLower())) {
+    .map((email) => email.trim().toLowerCase());
+  if (!session?.user?.email || !admins.includes(session.user.email.toLowerCase())) {
     redirect("/");
   }
 
