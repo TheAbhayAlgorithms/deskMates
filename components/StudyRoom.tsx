@@ -355,6 +355,14 @@ export function StudyRoom(props: StudyRoomProps) {
             <button type="button" onClick={togglePreviewMic} disabled={props.micDisabled} className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm disabled:opacity-50 dark:border-zinc-700">
               Mic {micEnabled ? "off" : "on"}
             </button>
+            {micEnabled ? (
+              <div className="flex items-center gap-2 text-xs text-zinc-500">
+                <div className="h-2 w-24 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                  <div className="h-full bg-emerald-500 transition-[width]" style={{ width: `${micLevel}%` }} />
+                </div>
+                Mic level
+              </div>
+            ) : null}
           </div>
         </section>
         <section className="w-full lg:w-1/3">
@@ -394,6 +402,35 @@ export function StudyRoom(props: StudyRoomProps) {
   return (
     <main className="min-h-screen px-4 py-6">
       {reconnecting ? <p role="status" className="mb-4 rounded-lg bg-amber-100 px-4 py-2 text-sm text-amber-900">Reconnecting...</p> : null}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">Session timer</p>
+          <p className="text-2xl font-semibold tabular-nums">{formatDuration(sessionSeconds)}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="pomodoro" className="text-sm text-zinc-600 dark:text-zinc-400">Pomodoro</label>
+          <select
+            id="pomodoro"
+            value={pomodoroMode}
+            onChange={(event) => {
+              const mode = event.target.value as "off" | "25/5" | "50/10";
+              setPomodoroMode(mode);
+              setPomodoroPhase("Focus");
+              setPomodoroSeconds(mode === "50/10" ? 50 * 60 : mode === "25/5" ? 25 * 60 : 0);
+            }}
+            className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+          >
+            <option value="off">Off</option>
+            <option value="25/5">25 / 5</option>
+            <option value="50/10">50 / 10</option>
+          </select>
+          {pomodoroMode !== "off" ? (
+            <p className="min-w-32 text-right text-sm font-medium">
+              {pomodoroPhase} · {formatDuration(pomodoroSeconds)}
+            </p>
+          ) : null}
+        </div>
+      </div>
       {participants.length === 1 ? (
         <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
           You're the first one here. Share the link or keep studying, others can join anytime.
