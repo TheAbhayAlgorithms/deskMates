@@ -477,9 +477,24 @@ export function StudyRoom(props: StudyRoomProps) {
   );
 }
 
-function ParticipantTile({ participant, goal }: { participant: Participant; goal: string }) {
+function ParticipantTile({
+  participant,
+  goal,
+  roomId,
+  hidden,
+  onHide,
+}: {
+  participant: Participant;
+  goal: string;
+  roomId: string;
+  hidden: boolean;
+  onHide: () => void;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const publication = participant.getTrackPublication(Track.Source.Camera);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [reportMessage, setReportMessage] = useState("");
 
   useEffect(() => {
     const track = publication?.track;
@@ -491,8 +506,43 @@ function ParticipantTile({ participant, goal }: { participant: Participant; goal
     };
   }, [publication]);
 
+  useEffect(() => {
+    const audioPublication = participant.getTrackPublication(Track.Source.Microphone);
+    const audioTrack = audioPublication?.track;
+    if (audioTrack && "setVolume" in audioTrack) {
+      (audioTrack as { setVolume: (volume: number) => void }).setVolume(hidden ? 0 : 1);
+    }
+  }, [participant, hidden]);
+
   const micEnabled = participant.getTrackPublication(Track.Source.Microphone)?.isMuted === false;
   const videoEnabled = Boolean(publication?.track && publication.isSubscribed);
+
+  async function submitReport(formData: FormData) {
+    setReporting(true);
+    setReportMessage("");
+    try {
+      const response = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reportedId: participant.identity,
+          roomId,
+          reason: formData.get("reason"),
+          note: formData.get("note") || undefined,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Unable to submit report.");
+      setReportMessage("Report submitted.");
+      setReportOpen(false);
+    } catch (error) {
+      setReportMessage(error instanceof Error ? error.message : "Unable to submit report.");
+    } finally {
+      setReporting(false);
+    }
+  }
+
+  if (hidden) return null;
 
   return (
     <article className="relative aspect-video overflow-hidden rounded-2xl bg-zinc-900">
