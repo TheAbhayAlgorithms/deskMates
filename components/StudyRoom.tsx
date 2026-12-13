@@ -188,6 +188,13 @@ export function StudyRoom(props: StudyRoomProps) {
     setParticipants([room.localParticipant, ...room.remoteParticipants.values()]);
   }
 
+  function syncLocalMedia(room: Room) {
+    const camera = room.localParticipant.getTrackPublication(Track.Source.Camera);
+    const microphone = room.localParticipant.getTrackPublication(Track.Source.Microphone);
+    setCameraEnabled(Boolean(camera?.track && !camera.isMuted));
+    setMicEnabled(Boolean(microphone?.track && !microphone.isMuted));
+  }
+
   function startMicMeter(track: LocalAudioTrack) {
     stopMicMeter();
     try {
@@ -251,7 +258,12 @@ export function StudyRoom(props: StudyRoomProps) {
       });
       roomRef.current = room;
       room.on(RoomEvent.Reconnecting, () => setReconnecting(true));
-      room.on(RoomEvent.Reconnected, () => setReconnecting(false));
+      room.on(RoomEvent.Reconnected, () => {
+        setReconnecting(false);
+        syncLocalMedia(room);
+      });
+      room.on(RoomEvent.TrackMuted, () => syncLocalMedia(room));
+      room.on(RoomEvent.TrackUnmuted, () => syncLocalMedia(room));
       room.on(RoomEvent.ParticipantConnected, () => syncParticipants(room));
       room.on(RoomEvent.ParticipantDisconnected, () => syncParticipants(room));
 
@@ -265,6 +277,10 @@ export function StudyRoom(props: StudyRoomProps) {
           resolution: { width: 640, height: 360, frameRate: 20 },
         });
         await room.localParticipant.publishTrack(camera);
+        camera.mediaStreamTrack.addEventListener("ended", () => {
+          setPreviewError("Camera was disconnected.");
+          setCameraEnabled(false);
+        });
         localTracks.push(camera);
       }
       if (micEnabled && !props.micDisabled) {
@@ -272,6 +288,10 @@ export function StudyRoom(props: StudyRoomProps) {
           deviceId: micDevice || undefined,
         });
         await room.localParticipant.publishTrack(mic);
+        mic.mediaStreamTrack.addEventListener("ended", () => {
+          setPreviewError("Microphone was disconnected.");
+          setMicEnabled(false);
+        });
         localTracks.push(mic);
       }
       localTracksRef.current = localTracks;
