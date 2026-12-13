@@ -42,6 +42,7 @@ export function StudyRoom(props: StudyRoomProps) {
   const [goal, setGoal] = useState("");
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [reconnecting, setReconnecting] = useState(false);
+  const [hiddenParticipantIds, setHiddenParticipantIds] = useState<string[]>([]);
   const [sessionSeconds, setSessionSeconds] = useState(0);
   const [pomodoroMode, setPomodoroMode] = useState<"off" | "25/5" | "50/10">("off");
   const [pomodoroSeconds, setPomodoroSeconds] = useState(25 * 60);
@@ -444,7 +445,20 @@ export function StudyRoom(props: StudyRoomProps) {
       ) : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {participants.map((participant) => (
-          <ParticipantTile key={participant.identity} participant={participant} goal={goal} />
+          <ParticipantTile
+            key={participant.identity}
+            participant={participant}
+            goal={goal}
+            roomId={props.roomId}
+            hidden={hiddenParticipantIds.includes(participant.identity)}
+            onHide={() =>
+              setHiddenParticipantIds((ids) =>
+                ids.includes(participant.identity)
+                  ? ids.filter((id) => id !== participant.identity)
+                  : [...ids, participant.identity],
+              )
+            }
+          />
         ))}
       </div>
       <div className="fixed bottom-5 left-1/2 flex -translate-x-1/2 gap-2 rounded-full border border-zinc-200 bg-white p-2 shadow-lg dark:border-zinc-800 dark:bg-zinc-950">
