@@ -313,7 +313,9 @@ function ParticipantTile({ participant, goal }: { participant: Participant; goal
     const element = videoRef.current;
     if (!element || !track) return;
     track.attach(element);
-    return () => track.detach(element);
+    return () => {
+      track.detach(element);
+    };
   }, [publication]);
 
   const micEnabled = participant.getTrackPublication(Track.Source.Microphone)?.isMuted === false;
