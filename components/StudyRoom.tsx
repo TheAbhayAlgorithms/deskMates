@@ -41,32 +41,87 @@ export function StudyRoom(props: StudyRoomProps) {
   const [goal, setGoal] = useState("");
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [reconnecting, setReconnecting] = useState(false);
+  const [sessionSeconds, setSessionSeconds] = useState(0);
+  const [pomodoroMode, setPomodoroMode] = useState<"off" | "25/5" | "50/10">("off");
+  const [pomodoroSeconds, setPomodoroSeconds] = useState(25 * 60);
+  const [pomodoroPhase, setPomodoroPhase] = useState<"Focus" | "Break">("Focus");
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+  const micAnalyserRef = useRef<AnalyserNode | null>(null);
+  const micContextRef = useRef<AudioContext | null>(null);
+  const micLevelAnimationRef = useRef<number | null>(null);
+  const [micLevel, setMicLevel] = useState(0);
 
   useEffect(() => {
     navigator.mediaDevices?.enumerateDevices().then((list) => setDevices(list));
+    const refreshDevices = () => {
+      navigator.mediaDevices?.enumerateDevices().then((list) => setDevices(list));
+    };
+    navigator.mediaDevices?.addEventListener("devicechange", refreshDevices);
+    return () => navigator.mediaDevices?.removeEventListener("devicechange", refreshDevices);
   }, []);
 
   useEffect(() => {
-    function onVisibility() {
-      if (document.visibilityState === "hidden") {
-        stopTracks(localTracksRef.current);
-        roomRef.current?.disconnect();
-      }
-    }
     function onPageHide() {
       stopTracks(localTracksRef.current);
       roomRef.current?.disconnect();
     }
+    function onBeforeUnload() {
+      stopTracks(localTracksRef.current);
+      roomRef.current?.disconnect();
+    }
     window.addEventListener("pagehide", onPageHide);
-    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("beforeunload", onBeforeUnload);
     return () => {
       window.removeEventListener("pagehide", onPageHide);
-      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("beforeunload", onBeforeUnload);
       stopTracks(previewTracksRef.current);
       stopTracks(localTracksRef.current);
       roomRef.current?.disconnect();
     };
   }, []);
+
+  useEffect(() => {
+    if (stage !== "room") return;
+    const interval = window.setInterval(() => setSessionSeconds((seconds) => seconds + 1), 1000);
+    return () => window.clearInterval(interval);
+  }, [stage]);
+
+  useEffect(() => {
+    if (stage !== "room" || pomodoroMode === "off") return;
+    const interval = window.setInterval(() => {
+      setPomodoroSeconds((seconds) => {
+        if (seconds > 1) return seconds - 1;
+        setPomodoroPhase((phase) => {
+          const next = phase === "Focus" ? "Break" : "Focus";
+          setPomodoroSeconds(next === "Focus"
+            ? (pomodoroMode === "25/5" ? 25 : 50) * 60
+            : (pomodoroMode === "25/5" ? 5 : 10) * 60);
+          return next;
+        });
+        return 0;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [stage, pomodoroMode]);
+
+  useEffect(() => {
+    async function acquireWakeLock() {
+      if (stage !== "room" || document.visibilityState !== "visible") return;
+      try {
+        if ("wakeLock" in navigator) {
+          wakeLockRef.current = await navigator.wakeLock.request("screen");
+        }
+      } catch {
+        wakeLockRef.current = null;
+      }
+    }
+    acquireWakeLock();
+    function onVisibilityChange() {
+      if (document.visibilityState === "visible") void acquireWakeLock();
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [stage]);
 
   async function startCamera() {
     setPreviewError("");
@@ -111,6 +166,7 @@ export function StudyRoom(props: StudyRoomProps) {
       previewTracksRef.current = previewTracksRef.current.filter(
         (track) => !(track instanceof LocalAudioTrack),
       );
+      stopMicMeter();
       setMicEnabled(false);
       return;
     }
@@ -120,6 +176,7 @@ export function StudyRoom(props: StudyRoomProps) {
         deviceId: micDevice || undefined,
       });
       previewTracksRef.current.push(track);
+      startMicMeter(track);
       setMicEnabled(true);
     } catch (error) {
       setPreviewError(deviceErrorMessage(error));
@@ -129,6 +186,43 @@ export function StudyRoom(props: StudyRoomProps) {
 
   function syncParticipants(room: Room) {
     setParticipants([room.localParticipant, ...room.remoteParticipants.values()]);
+  }
+
+  function startMicMeter(track: LocalAudioTrack) {
+    stopMicMeter();
+    try {
+      const context = new AudioContext();
+      micContextRef.current = context;
+      const source = context.createMediaStreamSource(
+        new MediaStream([track.mediaStreamTrack]),
+      );
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      micAnalyserRef.current = analyser;
+
+      const samples = new Uint8Array(analyser.frequencyBinCount);
+      const update = () => {
+        analyser.getByteFrequencyData(samples);
+        const average = samples.reduce((sum, value) => sum + value, 0) / samples.length;
+        setMicLevel(Math.min(100, Math.round((average / 128) * 100)));
+        micLevelAnimationRef.current = window.requestAnimationFrame(update);
+      };
+      update();
+    } catch {
+      setMicLevel(0);
+    }
+  }
+
+  function stopMicMeter() {
+    if (micLevelAnimationRef.current !== null) {
+      window.cancelAnimationFrame(micLevelAnimationRef.current);
+      micLevelAnimationRef.current = null;
+    }
+    micAnalyserRef.current = null;
+    micContextRef.current?.close().catch(() => undefined);
+    micContextRef.current = null;
+    setMicLevel(0);
   }
 
   async function joinRoom() {
