@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { completeOnboarding } from "./actions";
 
+export const instant = false;
+
 export default async function OnboardingPage({
   searchParams,
 }: {
