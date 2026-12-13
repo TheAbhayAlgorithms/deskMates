@@ -17,6 +17,7 @@
     "@auth/prisma-adapter": "^2.11.3",
     "@prisma/client": "^6.19.3",
     "dotenv": "^18.0.10",
+    "livekit-server-sdk": "^2.20.2",
     "next": "16.5.1",
     "next-auth": "^5.0.0-beta.32",
     "react": "19.3.1",
