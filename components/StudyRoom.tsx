@@ -304,21 +304,23 @@ export function StudyRoom(props: StudyRoomProps) {
   }
 
   async function toggleCamera() {
-    const publication = roomRef.current?.localParticipant.getTrackPublication(Track.Source.Camera);
-    if (publication?.track) {
+    const room = roomRef.current;
+    const publication = room?.localParticipant.getTrackPublication(Track.Source.Camera);
+    if (publication?.track && !publication.isMuted) {
       await roomRef.current?.localParticipant.setCameraEnabled(false);
       publication.track.stop();
       setCameraEnabled(false);
     } else {
-      const enabled = await roomRef.current?.localParticipant.setCameraEnabled(true);
+      const enabled = await room?.localParticipant.setCameraEnabled(true);
       if (enabled) setCameraEnabled(true);
+      setPreviewError("");
     }
   }
 
   async function toggleMic() {
     if (props.micDisabled) return;
     const publication = roomRef.current?.localParticipant.getTrackPublication(Track.Source.Microphone);
-    if (publication?.track) {
+    if (publication?.track && !publication.isMuted) {
       await roomRef.current?.localParticipant.setMicrophoneEnabled(false);
       setMicEnabled(false);
     } else {
