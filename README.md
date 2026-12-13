@@ -79,3 +79,16 @@ npm run dev
 ```
 
 Open a room, complete the pre-join preview, then join. The server issues a 10-minute token using the signed-in database user ID. The Silent Study room does not receive microphone publishing permission.
+
+## Moderation
+
+Set `ADMIN_EMAILS` to a comma-separated list of administrator Google account emails.
+
+Administrator actions are available at `/admin`:
+
+- Review and update reports
+- Remove a participant from a room
+- Ban a user
+- Close a user-created room
+
+Permanent rooms cannot be closed. Participant reports include a reason and optional note. Hiding a participant affects only the current browser.
