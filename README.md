@@ -33,3 +33,26 @@ Open video study rooms built with Next.js, PostgreSQL, Prisma, and LiveKit.
    ```
 
 6. Open http://localhost:3000.
+
+## Google sign-in setup
+
+1. Create an OAuth 2.0 Web application in Google Cloud Console.
+2. Add `http://localhost:3000/api/auth/callback/google` as an authorized redirect URI.
+3. Set these values in `.env`:
+
+   ```dotenv
+   AUTH_SECRET="generate-with-openssl-rand-base64-32"
+   AUTH_GOOGLE_ID="your-google-client-id"
+   AUTH_GOOGLE_SECRET="your-google-client-secret"
+   AUTH_TRUST_HOST="true"
+   ```
+
+4. Start PostgreSQL, then apply the schema:
+
+   ```bash
+   npm run db:push
+   npm run db:seed
+   npm run dev
+   ```
+
+Visit `/signin`, sign in with Google, and complete `/onboarding`. Banned users are prevented from completing onboarding or joining rooms.
