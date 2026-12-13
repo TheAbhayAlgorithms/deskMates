@@ -92,3 +92,26 @@ Administrator actions are available at `/admin`:
 - Close a user-created room
 
 Permanent rooms cannot be closed. Participant reports include a reason and optional note. Hiding a participant affects only the current browser.
+
+## Testing
+
+```bash
+npm test
+npm run lint
+npm run build
+```
+
+## Deployment
+
+1. Use a managed PostgreSQL database and set `DATABASE_URL` to its pooled connection string.
+2. Configure Google OAuth with both production redirect URIs:
+   - `https://your-domain/api/auth/callback/google`
+3. Set `AUTH_SECRET`, `AUTH_TRUST_HOST=true`, Google credentials, LiveKit credentials, `ADMIN_EMAILS`, and `CRON_SECRET`.
+4. Use LiveKit Cloud or a hosted/self-hosted LiveKit server; change only `LIVEKIT_URL` and `NEXT_PUBLIC_LIVEKIT_URL` when moving environments.
+5. Deploy the Next.js app on a Node-compatible host.
+6. Run `npm run db:migrate` or `npm run db:push` against the production database.
+7. Schedule `POST /api/cron/cleanup` every hour with:
+
+   ```http
+   Authorization: Bearer <CRON_SECRET>
+   ```

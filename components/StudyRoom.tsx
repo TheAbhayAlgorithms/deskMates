@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   LocalAudioTrack,
   LocalTrack,
@@ -28,6 +29,7 @@ function stopTracks(tracks: LocalTrack[]) {
 }
 
 export function StudyRoom(props: StudyRoomProps) {
+  const router = useRouter();
   const previewVideoRef = useRef<HTMLVideoElement>(null);
   const previewTracksRef = useRef<LocalTrack[]>([]);
   const roomRef = useRef<Room | null>(null);
@@ -341,7 +343,7 @@ export function StudyRoom(props: StudyRoomProps) {
     wakeLockRef.current = null;
     roomRef.current?.disconnect();
     roomRef.current = null;
-    window.location.href = "/";
+    router.push("/");
   }
 
   if (stage === "prejoin") {
@@ -440,7 +442,7 @@ export function StudyRoom(props: StudyRoomProps) {
       </div>
       {participants.length === 1 ? (
         <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
-          You're the first one here. Share the link or keep studying, others can join anytime.
+          You&apos;re the first one here. Share the link or keep studying, others can join anytime.
         </p>
       ) : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
