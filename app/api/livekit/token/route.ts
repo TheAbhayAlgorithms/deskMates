@@ -4,6 +4,7 @@ import { getRoomServiceClient } from "@/lib/livekit";
 import { AccessToken, TrackSource } from "livekit-server-sdk";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 const tokenSchema = z.object({
   slug: z.string().trim().min(1).max(80),
@@ -20,6 +21,13 @@ export async function POST(request: NextRequest) {
   }
   if (session.user.isBanned) {
     return NextResponse.json({ error: "This account is banned." }, { status: 403 });
+  }
+  const rateLimit = consumeRateLimit(`token:${session.user.id}`, 10, 60_000);
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many join attempts. Please wait and try again." },
+      { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } },
+    );
   }
 
   const parsed = tokenSchema.safeParse(await request.json());
@@ -48,6 +56,10 @@ export async function POST(request: NextRequest) {
     if (liveCount >= room.maxParticipants) {
       return NextResponse.json({ error: "This room is full." }, { status: 409 });
     }
+    await prisma.room.update({
+      where: { id: room.id },
+      data: { lastActiveAt: new Date() },
+    });
 
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },

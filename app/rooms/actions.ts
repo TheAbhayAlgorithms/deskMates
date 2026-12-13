@@ -4,6 +4,7 @@ import { auth, signOut } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 const createRoomSchema = z.object({
   name: z.string().trim().min(2).max(60),
@@ -33,6 +34,10 @@ export async function createRoom(formData: FormData) {
   }
   if (session.user.isBanned) {
     redirect("/signin?error=banned");
+  }
+  const rateLimit = consumeRateLimit(`room-create:${session.user.id}`, 3, 60_000);
+  if (!rateLimit.allowed) {
+    redirect(`/?error=${encodeURIComponent("Too many room creation attempts. Please wait.")}`);
   }
 
   const result = createRoomSchema.safeParse({

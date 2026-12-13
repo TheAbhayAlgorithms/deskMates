@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 const reportSchema = z.object({
   reportedId: z.string().cuid(),
@@ -23,6 +24,13 @@ export async function POST(request: NextRequest) {
   }
   if (!session.user.onboarded || session.user.isBanned) {
     return NextResponse.json({ error: "You cannot submit reports." }, { status: 403 });
+  }
+  const rateLimit = consumeRateLimit(`report:${session.user.id}`, 5, 60_000);
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many reports. Please wait and try again." },
+      { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } },
+    );
   }
 
   const parsed = reportSchema.safeParse(await request.json());
