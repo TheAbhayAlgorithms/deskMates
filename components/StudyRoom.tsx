@@ -334,6 +334,9 @@ export function StudyRoom(props: StudyRoomProps) {
   function leaveRoom() {
     stopTracks(localTracksRef.current);
     localTracksRef.current = [];
+    stopMicMeter();
+    wakeLockRef.current?.release().catch(() => undefined);
+    wakeLockRef.current = null;
     roomRef.current?.disconnect();
     roomRef.current = null;
     window.location.href = "/";
