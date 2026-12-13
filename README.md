@@ -110,10 +110,10 @@ npm run build
 4. Use LiveKit Cloud or a hosted/self-hosted LiveKit server; change only `LIVEKIT_URL` and `NEXT_PUBLIC_LIVEKIT_URL` when moving environments.
 5. Deploy the Next.js app on a Node-compatible host.
 6. Run `npm run db:migrate` or `npm run db:push` against the production database.
-7. Schedule `POST /api/cron/cleanup` every hour with:
+7. Schedule `POST /api/cron/cleanup` once per day with:
 
    ```http
    Authorization: Bearer <CRON_SECRET>
    ```
 
-   The included `vercel.json` configures the same request hourly on Vercel.
+   The included `vercel.json` configures the request daily at 00:00 UTC, which is compatible with Vercel Hobby cron limits.
