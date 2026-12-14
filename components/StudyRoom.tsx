@@ -242,9 +242,8 @@ export function StudyRoom(props: StudyRoomProps) {
   async function joinRoom() {
     setPreviewError("");
     stopMicMeter();
-    stopTracks(previewTracksRef.current);
-    previewTracksRef.current = [];
 
+    let room: Room | null = null;
     try {
       const response = await fetch("/api/livekit/token", {
         method: "POST",
@@ -255,7 +254,7 @@ export function StudyRoom(props: StudyRoomProps) {
       if (!response.ok) throw new Error(data.error ?? "Unable to join.");
       if (!data.livekitUrl) throw new Error("LiveKit URL is not configured.");
 
-      const room = new Room({
+      room = new Room({
         adaptiveStream: true,
         dynacast: true,
         disconnectOnPageLeave: true,
@@ -264,51 +263,57 @@ export function StudyRoom(props: StudyRoomProps) {
           simulcast: true,
         },
       });
-      roomRef.current = room;
-      room.on(RoomEvent.Reconnecting, () => setReconnecting(true));
-      room.on(RoomEvent.Reconnected, () => {
+      const activeRoom = room;
+      roomRef.current = activeRoom;
+      activeRoom.on(RoomEvent.Reconnecting, () => setReconnecting(true));
+      activeRoom.on(RoomEvent.Reconnected, () => {
         setReconnecting(false);
-        syncLocalMedia(room);
-        syncParticipants(room);
+        syncLocalMedia(activeRoom);
+        syncParticipants(activeRoom);
       });
-      room.on(RoomEvent.TrackMuted, () => {
-        syncLocalMedia(room);
-        syncParticipants(room);
+      activeRoom.on(RoomEvent.TrackMuted, () => {
+        syncLocalMedia(activeRoom);
+        syncParticipants(activeRoom);
       });
-      room.on(RoomEvent.TrackUnmuted, () => {
-        syncLocalMedia(room);
-        syncParticipants(room);
+      activeRoom.on(RoomEvent.TrackUnmuted, () => {
+        syncLocalMedia(activeRoom);
+        syncParticipants(activeRoom);
       });
-      room.on(RoomEvent.TrackSubscribed, () => syncParticipants(room));
-      room.on(RoomEvent.TrackUnsubscribed, () => syncParticipants(room));
-      room.on(RoomEvent.LocalTrackPublished, () => {
-        syncLocalMedia(room);
-        syncParticipants(room);
+      activeRoom.on(RoomEvent.TrackSubscribed, () => syncParticipants(activeRoom));
+      activeRoom.on(RoomEvent.TrackUnsubscribed, () => syncParticipants(activeRoom));
+      activeRoom.on(RoomEvent.LocalTrackPublished, () => {
+        syncLocalMedia(activeRoom);
+        syncParticipants(activeRoom);
       });
-      room.on(RoomEvent.LocalTrackUnpublished, () => {
-        syncLocalMedia(room);
-        syncParticipants(room);
+      activeRoom.on(RoomEvent.LocalTrackUnpublished, () => {
+        syncLocalMedia(activeRoom);
+        syncParticipants(activeRoom);
       });
-      room.on(RoomEvent.ParticipantMetadataChanged, () => syncParticipants(room));
-      room.on(RoomEvent.ParticipantConnected, () => syncParticipants(room));
-      room.on(RoomEvent.ParticipantDisconnected, () => syncParticipants(room));
-      room.on(RoomEvent.Disconnected, () => {
+      activeRoom.on(RoomEvent.ParticipantMetadataChanged, () => syncParticipants(activeRoom));
+      activeRoom.on(RoomEvent.ParticipantConnected, () => syncParticipants(activeRoom));
+      activeRoom.on(RoomEvent.ParticipantDisconnected, () => syncParticipants(activeRoom));
+      activeRoom.on(RoomEvent.Disconnected, () => {
         stopTracks(localTracksRef.current);
         localTracksRef.current = [];
         roomRef.current = null;
         setStage("prejoin");
       });
 
-      await room.connect(data.livekitUrl, data.token);
-      room.localParticipant.setMetadata(JSON.stringify({ studyGoal: goal }));
+      await activeRoom.connect(data.livekitUrl, data.token);
+      activeRoom.localParticipant.setMetadata(JSON.stringify({ studyGoal: goal }));
 
       const localTracks: LocalTrack[] = [];
       if (cameraEnabled) {
-        const camera = await createLocalVideoTrack({
-          deviceId: cameraDevice || undefined,
-          resolution: { width: 640, height: 360, frameRate: 20 },
-        });
-        await room.localParticipant.publishTrack(camera);
+        const previewCamera = previewTracksRef.current.find(
+          (track): track is LocalVideoTrack => track instanceof LocalVideoTrack,
+        );
+        const camera =
+          previewCamera ??
+          (await createLocalVideoTrack({
+            deviceId: cameraDevice || undefined,
+            resolution: { width: 640, height: 360, frameRate: 20 },
+          }));
+        await activeRoom.localParticipant.publishTrack(camera);
         camera.mediaStreamTrack.addEventListener("ended", () => {
           setPreviewError("Camera was disconnected.");
           setCameraEnabled(false);
@@ -316,21 +321,39 @@ export function StudyRoom(props: StudyRoomProps) {
         localTracks.push(camera);
       }
       if (micEnabled && !props.micDisabled) {
-        const mic = await createLocalAudioTrack({
-          deviceId: micDevice || undefined,
-        });
-        await room.localParticipant.publishTrack(mic);
+        const previewMic = previewTracksRef.current.find(
+          (track): track is LocalAudioTrack => track instanceof LocalAudioTrack,
+        );
+        const mic =
+          previewMic ??
+          (await createLocalAudioTrack({
+            deviceId: micDevice || undefined,
+          }));
+        await activeRoom.localParticipant.publishTrack(mic);
         mic.mediaStreamTrack.addEventListener("ended", () => {
           setPreviewError("Microphone was disconnected.");
           setMicEnabled(false);
         });
         localTracks.push(mic);
       }
+      previewTracksRef.current = previewTracksRef.current.filter(
+        (track) => !localTracks.includes(track),
+      );
+      stopTracks(previewTracksRef.current);
+      previewTracksRef.current = [];
       localTracksRef.current = localTracks;
-      syncParticipants(room);
+      syncParticipants(activeRoom);
       setStage("room");
     } catch (error) {
-      setPreviewError(error instanceof Error ? error.message : "Unable to join the room.");
+      room?.disconnect();
+      roomRef.current = null;
+      const message =
+        error instanceof DOMException
+          ? deviceErrorMessage(error)
+          : error instanceof Error
+            ? error.message
+            : "Unable to join the room.";
+      setPreviewError(message);
       setStage("prejoin");
     }
   }
@@ -338,26 +361,36 @@ export function StudyRoom(props: StudyRoomProps) {
   async function toggleCamera() {
     const room = roomRef.current;
     const publication = room?.localParticipant.getTrackPublication(Track.Source.Camera);
-    if (publication?.track && !publication.isMuted) {
-      await roomRef.current?.localParticipant.setCameraEnabled(false);
-      publication.track.stop();
-      setCameraEnabled(false);
-    } else {
-      const enabled = await room?.localParticipant.setCameraEnabled(true);
-      if (enabled) setCameraEnabled(true);
-      setPreviewError("");
+    try {
+      if (publication?.track && !publication.isMuted) {
+        await room?.localParticipant.setCameraEnabled(false);
+        publication.track.stop();
+        setCameraEnabled(false);
+      } else {
+        const enabled = await room?.localParticipant.setCameraEnabled(true);
+        if (enabled) setCameraEnabled(true);
+        setPreviewError("");
+      }
+    } catch (error) {
+      setPreviewError(deviceErrorMessage(error));
     }
   }
 
   async function toggleMic() {
     if (props.micDisabled) return;
-    const publication = roomRef.current?.localParticipant.getTrackPublication(Track.Source.Microphone);
-    if (publication?.track && !publication.isMuted) {
-      await roomRef.current?.localParticipant.setMicrophoneEnabled(false);
-      setMicEnabled(false);
-    } else {
-      await roomRef.current?.localParticipant.setMicrophoneEnabled(true);
-      setMicEnabled(true);
+    const room = roomRef.current;
+    const publication = room?.localParticipant.getTrackPublication(Track.Source.Microphone);
+    try {
+      if (publication?.track && !publication.isMuted) {
+        await room?.localParticipant.setMicrophoneEnabled(false);
+        setMicEnabled(false);
+      } else {
+        const enabled = await room?.localParticipant.setMicrophoneEnabled(true);
+        if (enabled) setMicEnabled(true);
+        setPreviewError("");
+      }
+    } catch (error) {
+      setPreviewError(deviceErrorMessage(error));
     }
   }
 
@@ -656,9 +689,12 @@ function parseStudyGoal(metadata?: string) {
 }
 
 function deviceErrorMessage(error: unknown) {
+  if (typeof window !== "undefined" && !window.isSecureContext) {
+    return "Camera and microphone require an HTTPS connection.";
+  }
   if (error instanceof DOMException) {
     if (error.name === "NotAllowedError" || error.name === "PermissionDeniedError") {
-      return "Camera or microphone permission was denied.";
+      return "Camera or microphone permission was denied. Allow access in your browser or phone settings and try again.";
     }
     if (error.name === "NotFoundError" || error.name === "DevicesNotFoundError") {
       return "No camera or microphone was found.";
