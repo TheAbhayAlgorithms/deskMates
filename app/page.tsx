@@ -1,5 +1,5 @@
-import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { createRoom, signOutAction } from "./rooms/actions";
 import { RoomGrid } from "@/components/RoomGrid";
@@ -11,22 +11,19 @@ export default async function Home({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  const session = await auth();
-  if (!session?.user) {
+  const user = await getCurrentUser();
+  if (!user) {
     redirect("/signin");
   }
-  if (session.user.isBanned) {
+  if (user.isBanned) {
     redirect("/signin?error=banned");
-  }
-  if (!session.user.onboarded) {
-    redirect("/onboarding");
   }
 
   const rooms = await prisma.room.findMany({
     orderBy: [{ isPermanent: "desc" }, { createdAt: "asc" }],
   });
   const createdRoom = await prisma.room.findFirst({
-    where: { creatorId: session.user.id, isPermanent: false },
+    where: { creatorId: user.id, isPermanent: false },
   });
   const { error } = await searchParams;
 
@@ -37,11 +34,16 @@ export default async function Home({
           <p className="text-sm font-medium text-indigo-600">StudyRooms</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Open study rooms</h1>
         </div>
-        <form action={signOutAction}>
-          <button type="submit" className="rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700">
-            Sign out
-          </button>
-        </form>
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-zinc-600 dark:text-zinc-400">
+            {user.displayName ?? user.username}
+          </span>
+          <form action={signOutAction}>
+            <button type="submit" className="rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700">
+              Sign out
+            </button>
+          </form>
+        </div>
       </header>
 
       {error ? (

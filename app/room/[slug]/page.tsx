@@ -1,5 +1,5 @@
-import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { StudyRoom } from "@/components/StudyRoom";
 
@@ -10,10 +10,9 @@ export default async function RoomPage({
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  const session = await auth();
-  if (!session?.user) redirect("/signin");
-  if (!session.user.onboarded) redirect("/onboarding");
-  if (session.user.isBanned) redirect("/signin?error=banned");
+  const user = await getCurrentUser();
+  if (!user) redirect("/signin");
+  if (user.isBanned) redirect("/signin?error=banned");
 
   const { slug } = await params;
   const room = await prisma.room.findUnique({ where: { slug } });
@@ -26,8 +25,8 @@ export default async function RoomPage({
       name={room.name}
       topic={room.topic}
       micDisabled={room.micDisabled}
-      displayName={session.user.name ?? "Student"}
-      userId={session.user.id}
+      displayName={user.displayName ?? user.username}
+      userId={user.id}
     />
   );
 }

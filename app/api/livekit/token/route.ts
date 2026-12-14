@@ -1,6 +1,6 @@
-import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getRoomServiceClient } from "@/lib/livekit";
+import { getCurrentUser } from "@/lib/session";
 import { AccessToken, TrackSource } from "livekit-server-sdk";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -12,17 +12,14 @@ const tokenSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.id) {
+  const user = await getCurrentUser();
+  if (!user) {
     return NextResponse.json({ error: "Sign in to join a room." }, { status: 401 });
   }
-  if (!session.user.onboarded) {
-    return NextResponse.json({ error: "Complete onboarding before joining." }, { status: 403 });
-  }
-  if (session.user.isBanned) {
+  if (user.isBanned) {
     return NextResponse.json({ error: "This account is banned." }, { status: 403 });
   }
-  const rateLimit = consumeRateLimit(`token:${session.user.id}`, 10, 60_000);
+  const rateLimit = consumeRateLimit(`token:${user.id}`, 10, 60_000);
   if (!rateLimit.allowed) {
     return NextResponse.json(
       { error: "Too many join attempts. Please wait and try again." },
@@ -68,17 +65,12 @@ export async function POST(request: NextRequest) {
       data: { lastActiveAt: new Date() },
     });
 
-    const user = await prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: { displayName: true },
-    });
-
     const token = new AccessToken(
       process.env.LIVEKIT_API_KEY,
       process.env.LIVEKIT_API_SECRET,
       {
-        identity: session.user.id,
-        name: user?.displayName ?? "Student",
+        identity: user.id,
+        name: user.displayName ?? user.username,
         ttl: 600,
         metadata: JSON.stringify({ studyGoal: parsed.data.studyGoal ?? "" }),
       },

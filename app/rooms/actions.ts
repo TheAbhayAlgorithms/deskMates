@@ -1,10 +1,10 @@
 "use server";
 
-import { auth, signOut } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { consumeRateLimit } from "@/lib/rate-limit";
+import { clearUserSession, getCurrentUser } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { consumeRateLimit } from "@/lib/rate-limit";
 
 const createRoomSchema = z.object({
   name: z.string().trim().min(2).max(60),
@@ -25,17 +25,14 @@ function slugify(value: string) {
 }
 
 export async function createRoom(formData: FormData) {
-  const session = await auth();
-  if (!session?.user?.id) {
+  const user = await getCurrentUser();
+  if (!user) {
     redirect("/signin");
   }
-  if (!session.user.onboarded) {
-    redirect("/onboarding");
-  }
-  if (session.user.isBanned) {
+  if (user.isBanned) {
     redirect("/signin?error=banned");
   }
-  const rateLimit = consumeRateLimit(`room-create:${session.user.id}`, 3, 60_000);
+  const rateLimit = consumeRateLimit(`room-create:${user.id}`, 3, 60_000);
   if (!rateLimit.allowed) {
     redirect(`/?error=${encodeURIComponent("Too many room creation attempts. Please wait.")}`);
   }
@@ -52,7 +49,7 @@ export async function createRoom(formData: FormData) {
 
   const existing = await prisma.room.findFirst({
     where: {
-      creatorId: session.user.id,
+      creatorId: user.id,
       isPermanent: false,
     },
   });
@@ -77,7 +74,7 @@ export async function createRoom(formData: FormData) {
       name: result.data.name,
       topic: result.data.topic,
       maxParticipants: result.data.maxParticipants,
-      creatorId: session.user.id,
+      creatorId: user.id,
       isPermanent: false,
       micDisabled: false,
     },
@@ -87,5 +84,6 @@ export async function createRoom(formData: FormData) {
 }
 
 export async function signOutAction() {
-  await signOut({ redirectTo: "/" });
+  await clearUserSession();
+  redirect("/signin");
 }
