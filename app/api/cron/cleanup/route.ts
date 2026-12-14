@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { getRoomServiceClient } from "@/lib/livekit";
 import { NextRequest, NextResponse } from "next/server";
 
-export async function POST(request: NextRequest) {
+async function handleCleanup(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -15,6 +15,10 @@ export async function POST(request: NextRequest) {
       lastActiveAt: { lt: cutoff },
     },
   });
+
+  if (candidates.length === 0) {
+    return NextResponse.json({ deleted: 0 });
+  }
 
   const roomService = getRoomServiceClient();
   let deleted = 0;
@@ -33,4 +37,12 @@ export async function POST(request: NextRequest) {
   }
 
   return NextResponse.json({ deleted });
+}
+
+export async function GET(request: NextRequest) {
+  return handleCleanup(request);
+}
+
+export async function POST(request: NextRequest) {
+  return handleCleanup(request);
 }

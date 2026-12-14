@@ -110,7 +110,7 @@ npm run build
 4. Use LiveKit Cloud or a hosted/self-hosted LiveKit server; change only `LIVEKIT_URL` and `NEXT_PUBLIC_LIVEKIT_URL` when moving environments.
 5. Deploy the Next.js app on a Node-compatible host.
 6. Run `npm run db:migrate` or `npm run db:push` against the production database.
-7. Schedule `POST /api/cron/cleanup` once per day with:
+7. Schedule `GET /api/cron/cleanup` once per day with:
 
    ```http
    Authorization: Bearer <CRON_SECRET>

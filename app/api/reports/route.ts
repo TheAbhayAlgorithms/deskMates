@@ -33,7 +33,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const parsed = reportSchema.safeParse(await request.json());
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid report." }, { status: 400 });
+  }
+
+  const parsed = reportSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid report." }, { status: 400 });
   }

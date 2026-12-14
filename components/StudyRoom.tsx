@@ -47,8 +47,10 @@ export function StudyRoom(props: StudyRoomProps) {
   const [hiddenParticipantIds, setHiddenParticipantIds] = useState<string[]>([]);
   const [sessionSeconds, setSessionSeconds] = useState(0);
   const [pomodoroMode, setPomodoroMode] = useState<"off" | "25/5" | "50/10">("off");
-  const [pomodoroSeconds, setPomodoroSeconds] = useState(25 * 60);
-  const [pomodoroPhase, setPomodoroPhase] = useState<"Focus" | "Break">("Focus");
+  const [pomodoroState, setPomodoroState] = useState<{
+    phase: "Focus" | "Break";
+    seconds: number;
+  }>({ phase: "Focus", seconds: 25 * 60 });
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const micAnalyserRef = useRef<AnalyserNode | null>(null);
   const micContextRef = useRef<AudioContext | null>(null);
@@ -94,16 +96,16 @@ export function StudyRoom(props: StudyRoomProps) {
   useEffect(() => {
     if (stage !== "room" || pomodoroMode === "off") return;
     const interval = window.setInterval(() => {
-      setPomodoroSeconds((seconds) => {
-        if (seconds > 1) return seconds - 1;
-        setPomodoroPhase((phase) => {
-          const next = phase === "Focus" ? "Break" : "Focus";
-          setPomodoroSeconds(next === "Focus"
+      setPomodoroState((prev) => {
+        if (prev.seconds > 1) {
+          return { ...prev, seconds: prev.seconds - 1 };
+        }
+        const nextPhase = prev.phase === "Focus" ? "Break" : "Focus";
+        const nextDuration =
+          nextPhase === "Focus"
             ? (pomodoroMode === "25/5" ? 25 : 50) * 60
-            : (pomodoroMode === "25/5" ? 5 : 10) * 60);
-          return next;
-        });
-        return 0;
+            : (pomodoroMode === "25/5" ? 5 : 10) * 60;
+        return { phase: nextPhase, seconds: nextDuration };
       });
     }, 1000);
     return () => window.clearInterval(interval);
@@ -267,11 +269,35 @@ export function StudyRoom(props: StudyRoomProps) {
       room.on(RoomEvent.Reconnected, () => {
         setReconnecting(false);
         syncLocalMedia(room);
+        syncParticipants(room);
       });
-      room.on(RoomEvent.TrackMuted, () => syncLocalMedia(room));
-      room.on(RoomEvent.TrackUnmuted, () => syncLocalMedia(room));
+      room.on(RoomEvent.TrackMuted, () => {
+        syncLocalMedia(room);
+        syncParticipants(room);
+      });
+      room.on(RoomEvent.TrackUnmuted, () => {
+        syncLocalMedia(room);
+        syncParticipants(room);
+      });
+      room.on(RoomEvent.TrackSubscribed, () => syncParticipants(room));
+      room.on(RoomEvent.TrackUnsubscribed, () => syncParticipants(room));
+      room.on(RoomEvent.LocalTrackPublished, () => {
+        syncLocalMedia(room);
+        syncParticipants(room);
+      });
+      room.on(RoomEvent.LocalTrackUnpublished, () => {
+        syncLocalMedia(room);
+        syncParticipants(room);
+      });
+      room.on(RoomEvent.ParticipantMetadataChanged, () => syncParticipants(room));
       room.on(RoomEvent.ParticipantConnected, () => syncParticipants(room));
       room.on(RoomEvent.ParticipantDisconnected, () => syncParticipants(room));
+      room.on(RoomEvent.Disconnected, () => {
+        stopTracks(localTracksRef.current);
+        localTracksRef.current = [];
+        roomRef.current = null;
+        setStage("prejoin");
+      });
 
       await room.connect(data.livekitUrl, data.token);
       room.localParticipant.setMetadata(JSON.stringify({ studyGoal: goal }));
@@ -351,11 +377,16 @@ export function StudyRoom(props: StudyRoomProps) {
       <main className="mx-auto flex min-h-screen max-w-5xl items-center gap-8 px-6 py-10 lg:flex-row flex-col">
         <section className="w-full lg:w-2/3">
           <div className="relative aspect-video overflow-hidden rounded-2xl bg-zinc-950">
-            {cameraEnabled ? (
-              <video ref={previewVideoRef} autoPlay muted playsInline className="h-full w-full object-cover" />
-            ) : (
+            <video
+              ref={previewVideoRef}
+              autoPlay
+              muted
+              playsInline
+              className={cameraEnabled ? "h-full w-full object-cover" : "hidden"}
+            />
+            {!cameraEnabled ? (
               <div className="flex h-full items-center justify-center text-sm text-zinc-400">Camera off</div>
-            )}
+            ) : null}
           </div>
           <div className="mt-4 flex gap-3">
             <button type="button" onClick={cameraEnabled ? stopPreviewCamera : startCamera} className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm dark:border-zinc-700">
@@ -424,8 +455,10 @@ export function StudyRoom(props: StudyRoomProps) {
             onChange={(event) => {
               const mode = event.target.value as "off" | "25/5" | "50/10";
               setPomodoroMode(mode);
-              setPomodoroPhase("Focus");
-              setPomodoroSeconds(mode === "50/10" ? 50 * 60 : mode === "25/5" ? 25 * 60 : 0);
+              setPomodoroState({
+                phase: "Focus",
+                seconds: mode === "50/10" ? 50 * 60 : mode === "25/5" ? 25 * 60 : 0,
+              });
             }}
             className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
           >
@@ -435,7 +468,7 @@ export function StudyRoom(props: StudyRoomProps) {
           </select>
           {pomodoroMode !== "off" ? (
             <p className="min-w-32 text-right text-sm font-medium">
-              {pomodoroPhase} · {formatDuration(pomodoroSeconds)}
+              {pomodoroState.phase} · {formatDuration(pomodoroState.seconds)}
             </p>
           ) : null}
         </div>
@@ -493,31 +526,47 @@ function ParticipantTile({
   onHide: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
   const publication = participant.getTrackPublication(Track.Source.Camera);
+  const audioPublication = participant.getTrackPublication(Track.Source.Microphone);
+  const videoTrack = publication?.track;
+  const audioTrack = audioPublication?.track;
   const [reportOpen, setReportOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [reportMessage, setReportMessage] = useState("");
 
   useEffect(() => {
-    const track = publication?.track;
     const element = videoRef.current;
-    if (!element || !track) return;
-    track.attach(element);
+    if (!element || !videoTrack) return;
+    videoTrack.attach(element);
     return () => {
-      track.detach(element);
+      videoTrack.detach(element);
     };
-  }, [publication]);
+  }, [videoTrack]);
 
   useEffect(() => {
-    const audioPublication = participant.getTrackPublication(Track.Source.Microphone);
-    const audioTrack = audioPublication?.track;
+    const element = audioRef.current;
+    if (!element || !audioTrack || participant.isLocal) return;
+    audioTrack.attach(element);
+    return () => {
+      audioTrack.detach(element);
+    };
+  }, [audioTrack, participant.isLocal]);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.muted = hidden;
+    }
     if (audioTrack && "setVolume" in audioTrack) {
       (audioTrack as { setVolume: (volume: number) => void }).setVolume(hidden ? 0 : 1);
     }
-  }, [participant, hidden]);
+  }, [audioTrack, hidden]);
 
-  const micEnabled = participant.getTrackPublication(Track.Source.Microphone)?.isMuted === false;
-  const videoEnabled = Boolean(publication?.track && publication.isSubscribed);
+  const micEnabled = audioPublication?.isMuted === false;
+  const videoEnabled = Boolean(
+    videoTrack && !publication?.isMuted && (participant.isLocal || publication?.isSubscribed),
+  );
+  const participantGoal = parseStudyGoal(participant.metadata) || (participant.isLocal ? goal : "");
 
   async function submitReport(formData: FormData) {
     setReporting(true);
@@ -548,6 +597,7 @@ function ParticipantTile({
 
   return (
     <article className="relative aspect-video overflow-hidden rounded-2xl bg-zinc-900">
+      {!participant.isLocal ? <audio ref={audioRef} autoPlay /> : null}
       {videoEnabled ? (
         <video ref={videoRef} autoPlay muted={participant.isLocal} playsInline className="h-full w-full object-cover" />
       ) : (
@@ -555,7 +605,9 @@ function ParticipantTile({
       )}
       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 p-3 text-white">
         <p className="font-medium">{participant.name || "Student"}</p>
-        <p className="truncate text-xs text-white/70">{participant.metadata ? JSON.parse(participant.metadata).studyGoal || goal : goal}</p>
+        {participantGoal ? (
+          <p className="truncate text-xs text-white/70">{participantGoal}</p>
+        ) : null}
         <p className="text-xs">{micEnabled ? "Mic on" : "Mic off"}</p>
         {!participant.isLocal ? (
           <div className="mt-2 flex gap-2">
@@ -591,6 +643,16 @@ function ParticipantTile({
       {reportMessage ? <p role="status" className="absolute left-3 top-3 rounded-md bg-black/70 px-2 py-1 text-xs text-white">{reportMessage}</p> : null}
     </article>
   );
+}
+
+function parseStudyGoal(metadata?: string) {
+  if (!metadata) return "";
+  try {
+    const parsed = JSON.parse(metadata) as { studyGoal?: unknown };
+    return typeof parsed.studyGoal === "string" ? parsed.studyGoal : "";
+  } catch {
+    return metadata;
+  }
 }
 
 function deviceErrorMessage(error: unknown) {

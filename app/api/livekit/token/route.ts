@@ -30,7 +30,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const parsed = tokenSchema.safeParse(await request.json());
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid room request." }, { status: 400 });
+  }
+
+  const parsed = tokenSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid room request." }, { status: 400 });
   }
@@ -73,7 +80,7 @@ export async function POST(request: NextRequest) {
         identity: session.user.id,
         name: user?.displayName ?? "Student",
         ttl: 600,
-        metadata: parsed.data.studyGoal ?? "",
+        metadata: JSON.stringify({ studyGoal: parsed.data.studyGoal ?? "" }),
       },
     );
 
