@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { isAdminAuthenticated } from "@/lib/session";
 import {
@@ -94,12 +95,12 @@ export default async function AdminPage({
           <h1 className="mt-1 text-3xl font-semibold">Admin panel</h1>
         </div>
         <div className="flex items-center gap-3">
-          <a
+          <Link
             href="/"
             className="rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
           >
             Rooms
-          </a>
+          </Link>
           <form action={adminSignOut}>
             <button
               type="submit"
