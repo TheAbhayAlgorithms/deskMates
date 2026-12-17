@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   LocalAudioTrack,
@@ -41,6 +42,7 @@ export function StudyRoom(props: StudyRoomProps) {
   const [micDevice, setMicDevice] = useState("");
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [previewError, setPreviewError] = useState("");
+  const [joining, setJoining] = useState(false);
   const [goal, setGoal] = useState("");
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [reconnecting, setReconnecting] = useState(false);
@@ -240,6 +242,8 @@ export function StudyRoom(props: StudyRoomProps) {
   }
 
   async function joinRoom() {
+    if (joining) return;
+    setJoining(true);
     setPreviewError("");
     stopMicMeter();
 
@@ -355,6 +359,8 @@ export function StudyRoom(props: StudyRoomProps) {
             : "Unable to join the room.";
       setPreviewError(message);
       setStage("prejoin");
+    } finally {
+      setJoining(false);
     }
   }
 
@@ -407,78 +413,153 @@ export function StudyRoom(props: StudyRoomProps) {
 
   if (stage === "prejoin") {
     return (
-      <main className="mx-auto flex min-h-screen max-w-5xl items-center gap-8 px-6 py-10 lg:flex-row flex-col">
-        <section className="w-full lg:w-2/3">
-          <div className="relative aspect-video overflow-hidden rounded-2xl bg-zinc-950">
-            <video
-              ref={previewVideoRef}
-              autoPlay
-              muted
-              playsInline
-              className={cameraEnabled ? "h-full w-full object-cover" : "hidden"}
-            />
-            {!cameraEnabled ? (
-              <div className="flex h-full items-center justify-center text-sm text-zinc-400">Camera off</div>
-            ) : null}
-          </div>
-          <div className="mt-4 flex gap-3">
-            <button type="button" onClick={cameraEnabled ? stopPreviewCamera : startCamera} className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm dark:border-zinc-700">
-              Camera {cameraEnabled ? "off" : "on"}
-            </button>
-            <button type="button" onClick={togglePreviewMic} disabled={props.micDisabled} className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm disabled:opacity-50 dark:border-zinc-700">
-              Mic {micEnabled ? "off" : "on"}
-            </button>
-            {micEnabled ? (
-              <div className="flex items-center gap-2 text-xs text-zinc-500">
-                <div className="h-2 w-24 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                  <div className="h-full bg-emerald-500 transition-[width]" style={{ width: `${micLevel}%` }} />
+      <main className="mx-auto flex min-h-screen max-w-5xl flex-col justify-center px-4 py-8 sm:px-6">
+        <div className="mb-6">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+          >
+            ← Back to rooms
+          </Link>
+        </div>
+
+        <div className="grid items-start gap-8 lg:grid-cols-[1.35fr_1fr]">
+          <section className="min-w-0">
+            <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950 dark:border-zinc-800">
+              <video
+                ref={previewVideoRef}
+                autoPlay
+                muted
+                playsInline
+                className={cameraEnabled ? "h-full w-full object-cover" : "hidden"}
+              />
+              {!cameraEnabled ? (
+                <div className="flex h-full items-center justify-center text-sm text-zinc-400">
+                  Camera off
                 </div>
-                Mic level
-              </div>
-            ) : null}
-          </div>
-        </section>
-        <section className="w-full lg:w-1/3">
-          <p className="text-sm font-medium text-indigo-600">{props.topic}</p>
-          <h1 className="mt-2 text-3xl font-semibold">{props.name}</h1>
-          {props.micDisabled ? <p className="mt-3 text-sm text-zinc-500">Microphones are disabled in this room.</p> : null}
-          {previewError ? <p role="alert" className="mt-4 text-sm text-red-600">{previewError}</p> : null}
-          <div className="mt-6">
-            <label htmlFor="camera-device" className="block text-sm font-medium">Camera</label>
-            <select id="camera-device" value={cameraDevice} onChange={(event) => setCameraDevice(event.target.value)} className="mt-2 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-950">
-              <option value="">Default camera</option>
-              {devices.filter((device) => device.kind === "videoinput").map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label || "Camera"}</option>)}
-            </select>
-          </div>
-          {!props.micDisabled ? (
-            <div className="mt-4">
-              <label htmlFor="mic-device" className="block text-sm font-medium">Microphone</label>
-              <select id="mic-device" value={micDevice} onChange={(event) => setMicDevice(event.target.value)} className="mt-2 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 dark:border-zinc-700 dark:bg-zinc-950">
-                <option value="">Default microphone</option>
-                {devices.filter((device) => device.kind === "audioinput").map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label || "Microphone"}</option>)}
-              </select>
+              ) : null}
             </div>
-          ) : null}
-          <div className="mt-4">
-            <label htmlFor="goal" className="block text-sm font-medium">What are you studying today?</label>
-            <input id="goal" value={goal} onChange={(event) => setGoal(event.target.value.slice(0, 60))} maxLength={60} className="mt-2 w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-2.5 dark:border-zinc-700" />
-            <p className="mt-1 text-right text-xs text-zinc-500">{goal.length}/60</p>
-          </div>
-          <button type="button" onClick={joinRoom} className="mt-6 w-full rounded-lg bg-indigo-600 px-4 py-3 font-medium text-white hover:bg-indigo-700">
-            Join room
-          </button>
-        </section>
+
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={cameraEnabled ? stopPreviewCamera : startCamera}
+                className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900"
+              >
+                Camera {cameraEnabled ? "off" : "on"}
+              </button>
+              <button
+                type="button"
+                onClick={togglePreviewMic}
+                disabled={props.micDisabled}
+                className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-900"
+              >
+                Mic {micEnabled ? "off" : "on"}
+              </button>
+              {micEnabled ? (
+                <div className="flex items-center gap-2 text-xs text-zinc-500">
+                  <div className="h-2 w-24 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                    <div className="h-full bg-emerald-500 transition-[width]" style={{ width: `${micLevel}%` }} />
+                  </div>
+                  Mic level
+                </div>
+              ) : null}
+            </div>
+          </section>
+
+          <section className="min-w-0 rounded-2xl border border-zinc-200 p-6 dark:border-zinc-800">
+            <p className="text-sm font-medium text-indigo-600">{props.topic}</p>
+            <h1 className="mt-1.5 text-2xl font-semibold tracking-tight sm:text-3xl">{props.name}</h1>
+            {props.micDisabled ? (
+              <p className="mt-2 text-sm text-zinc-500">Microphones are disabled in this room.</p>
+            ) : null}
+            {previewError ? (
+              <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-red-700 dark:bg-red-950/60 dark:text-red-300">
+                {previewError}
+              </p>
+            ) : null}
+
+            <div className="mt-5 space-y-4">
+              <div>
+                <label htmlFor="camera-device" className="block text-sm font-medium">Camera</label>
+                <select
+                  id="camera-device"
+                  value={cameraDevice}
+                  onChange={(event) => setCameraDevice(event.target.value)}
+                  className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+                >
+                  <option value="">Default camera</option>
+                  {devices
+                    .filter((device) => device.kind === "videoinput")
+                    .map((device) => (
+                      <option key={device.deviceId} value={device.deviceId}>
+                        {device.label || "Camera"}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              {!props.micDisabled ? (
+                <div>
+                  <label htmlFor="mic-device" className="block text-sm font-medium">Microphone</label>
+                  <select
+                    id="mic-device"
+                    value={micDevice}
+                    onChange={(event) => setMicDevice(event.target.value)}
+                    className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+                  >
+                    <option value="">Default microphone</option>
+                    {devices
+                      .filter((device) => device.kind === "audioinput")
+                      .map((device) => (
+                        <option key={device.deviceId} value={device.deviceId}>
+                          {device.label || "Microphone"}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              ) : null}
+
+              <div>
+                <label htmlFor="goal" className="block text-sm font-medium">What are you studying today?</label>
+                <input
+                  id="goal"
+                  value={goal}
+                  onChange={(event) => setGoal(event.target.value.slice(0, 60))}
+                  maxLength={60}
+                  placeholder="Optional study goal"
+                  className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-2.5 text-sm dark:border-zinc-700"
+                />
+                <p className="mt-1 text-right text-xs text-zinc-500">{goal.length}/60</p>
+              </div>
+
+              <button
+                type="button"
+                onClick={joinRoom}
+                disabled={joining}
+                className="w-full rounded-lg bg-indigo-600 px-4 py-3 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+              >
+                {joining ? "Joining..." : "Join room"}
+              </button>
+            </div>
+          </section>
+        </div>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen px-4 py-6">
+    <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 pb-24 sm:px-6">
       {reconnecting ? <p role="status" className="mb-4 rounded-lg bg-amber-100 px-4 py-2 text-sm text-amber-900">Reconnecting...</p> : null}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      {previewError ? (
+        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-2.5 text-sm text-red-700 dark:bg-red-950/60 dark:text-red-300">
+          {previewError}
+        </p>
+      ) : null}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-zinc-200 pb-4 dark:border-zinc-800">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">Session timer</p>
-          <p className="text-2xl font-semibold tabular-nums">{formatDuration(sessionSeconds)}</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-indigo-600">{props.name}</p>
+          <p className="mt-0.5 text-2xl font-semibold tabular-nums">{formatDuration(sessionSeconds)}</p>
         </div>
         <div className="flex items-center gap-2">
           <label htmlFor="pomodoro" className="text-sm text-zinc-600 dark:text-zinc-400">Pomodoro</label>

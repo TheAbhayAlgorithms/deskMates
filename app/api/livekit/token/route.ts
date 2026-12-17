@@ -61,23 +61,34 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "This room is full." }, { status: 409 });
     }
 
-    await Promise.all([
-      prisma.room.update({
-        where: { id: room.id },
-        data: { lastActiveAt: new Date() },
-      }),
-      prisma.callHistory.create({
+    await prisma.room.update({
+      where: { id: room.id },
+      data: { lastActiveAt: new Date() },
+    });
+
+    await prisma.callHistory
+      .create({
         data: {
           callerId: session.user.id,
           roomSlug: room.slug,
           roomName: room.name,
         },
-      }),
-    ]);
+      })
+      .catch((err) => {
+        console.error("Failed to record call history:", err);
+      });
+
+    const apiKey = process.env.LIVEKIT_API_KEY?.trim();
+    const apiSecret = process.env.LIVEKIT_API_SECRET?.trim();
+    const livekitUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL?.trim();
+
+    if (!apiKey || !apiSecret || !livekitUrl) {
+      throw new Error("LIVEKIT_CONFIGURATION_MISSING");
+    }
 
     const token = new AccessToken(
-      process.env.LIVEKIT_API_KEY,
-      process.env.LIVEKIT_API_SECRET,
+      apiKey,
+      apiSecret,
       {
         identity: session.user.id,
         name: session.user.name ?? session.user.email ?? "Student",
@@ -100,18 +111,21 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       token: await token.toJwt(),
-      livekitUrl: process.env.NEXT_PUBLIC_LIVEKIT_URL,
+      livekitUrl,
       roomName: room.slug,
       micDisabled: room.micDisabled,
     });
   } catch (error) {
-    if (
-      !(error instanceof Error && error.message === "LIVEKIT_CONFIGURATION_MISSING")
-    ) {
-      console.error("Failed to create LiveKit token:", error);
+    if (error instanceof Error && error.message === "LIVEKIT_CONFIGURATION_MISSING") {
+      return NextResponse.json(
+        { error: "LiveKit is not configured on the server. Check LIVEKIT_URL, NEXT_PUBLIC_LIVEKIT_URL, LIVEKIT_API_KEY, and LIVEKIT_API_SECRET." },
+        { status: 503 },
+      );
     }
+    console.error("Failed to create LiveKit token:", error);
+    const detail = error instanceof Error ? error.message : "Unknown error";
     return NextResponse.json(
-      { error: "Unable to join this room. Please try again." },
+      { error: `Unable to join this room (${detail}).` },
       { status: 503 },
     );
   }
