@@ -1,5 +1,6 @@
+import Link from "next/link";
+import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { createRoom, signOutAction } from "./rooms/actions";
 import { RoomGrid } from "@/components/RoomGrid";
@@ -11,11 +12,11 @@ export default async function Home({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  const user = await getCurrentUser();
-  if (!user) {
+  const session = await auth();
+  if (!session?.user) {
     redirect("/signin");
   }
-  if (user.isBanned) {
+  if (session.user.isBanned) {
     redirect("/signin?error=banned");
   }
 
@@ -23,21 +24,27 @@ export default async function Home({
     orderBy: [{ isPermanent: "desc" }, { createdAt: "asc" }],
   });
   const createdRoom = await prisma.room.findFirst({
-    where: { creatorId: user.id, isPermanent: false },
+    where: { creatorId: session.user.id, isPermanent: false },
   });
   const { error } = await searchParams;
 
   return (
     <main className="mx-auto min-h-screen max-w-5xl px-6 py-10">
-      <header className="flex items-center justify-between">
+      <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-sm font-medium text-indigo-600">StudyRooms</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Open study rooms</h1>
         </div>
         <div className="flex items-center gap-3">
           <span className="text-sm text-zinc-600 dark:text-zinc-400">
-            {user.displayName ?? user.username}
+            {session.user.name ?? session.user.email ?? "Student"}
           </span>
+          <Link
+            href="/calls"
+            className="rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900"
+          >
+            Call history
+          </Link>
           <form action={signOutAction}>
             <button type="submit" className="rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700">
               Sign out

@@ -1,5 +1,5 @@
+import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { consumeRateLimit } from "@/lib/rate-limit";
@@ -18,14 +18,14 @@ const reportSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const user = await getCurrentUser();
-  if (!user) {
+  const session = await auth();
+  if (!session?.user?.id) {
     return NextResponse.json({ error: "Sign in to report a participant." }, { status: 401 });
   }
-  if (user.isBanned) {
+  if (session.user.isBanned) {
     return NextResponse.json({ error: "You cannot submit reports." }, { status: 403 });
   }
-  const rateLimit = consumeRateLimit(`report:${user.id}`, 5, 60_000);
+  const rateLimit = consumeRateLimit(`report:${session.user.id}`, 5, 60_000);
   if (!rateLimit.allowed) {
     return NextResponse.json(
       { error: "Too many reports. Please wait and try again." },
@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid report." }, { status: 400 });
   }
-  if (parsed.data.reportedId === user.id) {
+  if (parsed.data.reportedId === session.user.id) {
     return NextResponse.json({ error: "You cannot report yourself." }, { status: 400 });
   }
 
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
 
   await prisma.report.create({
     data: {
-      reporterId: user.id,
+      reporterId: session.user.id,
       reportedId: parsed.data.reportedId,
       roomId: room.id,
       reason: parsed.data.reason,

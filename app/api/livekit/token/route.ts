@@ -1,6 +1,6 @@
+import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getRoomServiceClient } from "@/lib/livekit";
-import { getCurrentUser } from "@/lib/session";
 import { AccessToken, TrackSource } from "livekit-server-sdk";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -12,14 +12,14 @@ const tokenSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const user = await getCurrentUser();
-  if (!user) {
+  const session = await auth();
+  if (!session?.user?.id) {
     return NextResponse.json({ error: "Sign in to join a room." }, { status: 401 });
   }
-  if (user.isBanned) {
+  if (session.user.isBanned) {
     return NextResponse.json({ error: "This account is banned." }, { status: 403 });
   }
-  const rateLimit = consumeRateLimit(`token:${user.id}`, 10, 60_000);
+  const rateLimit = consumeRateLimit(`token:${session.user.id}`, 10, 60_000);
   if (!rateLimit.allowed) {
     return NextResponse.json(
       { error: "Too many join attempts. Please wait and try again." },
@@ -60,17 +60,27 @@ export async function POST(request: NextRequest) {
     if (liveCount >= room.maxParticipants) {
       return NextResponse.json({ error: "This room is full." }, { status: 409 });
     }
-    await prisma.room.update({
-      where: { id: room.id },
-      data: { lastActiveAt: new Date() },
-    });
+
+    await Promise.all([
+      prisma.room.update({
+        where: { id: room.id },
+        data: { lastActiveAt: new Date() },
+      }),
+      prisma.callHistory.create({
+        data: {
+          callerId: session.user.id,
+          roomSlug: room.slug,
+          roomName: room.name,
+        },
+      }),
+    ]);
 
     const token = new AccessToken(
       process.env.LIVEKIT_API_KEY,
       process.env.LIVEKIT_API_SECRET,
       {
-        identity: user.id,
-        name: user.displayName ?? user.username,
+        identity: session.user.id,
+        name: session.user.name ?? session.user.email ?? "Student",
         ttl: 600,
         metadata: JSON.stringify({ studyGoal: parsed.data.studyGoal ?? "" }),
       },

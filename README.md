@@ -1,6 +1,6 @@
 # StudyRooms
 
-Open video study rooms built with Next.js, PostgreSQL, Prisma, and LiveKit.
+Open video study rooms and direct calls built with Next.js, PostgreSQL (Supabase), Prisma, Auth.js (Google), and LiveKit.
 
 ## Setup
 
@@ -10,16 +10,9 @@ Open video study rooms built with Next.js, PostgreSQL, Prisma, and LiveKit.
    npm install
    ```
 
-2. Copy the environment template:
+2. Copy `.env.example` to `.env` and fill in your credentials.
 
-   ```bash
-   cp .env.example .env
-   ```
-
-3. Start PostgreSQL and create a database named `studyrooms`, or update `DATABASE_URL` in `.env`.
-4. Set `AUTH_SECRET` (e.g. `openssl rand -base64 32`) and `ADMIN_PASSWORD` in `.env`.
-
-5. Apply the schema and seed the four permanent rooms:
+3. Push the Prisma schema to your PostgreSQL (Supabase) database and seed the 4 permanent rooms:
 
    ```bash
    npm run db:generate
@@ -27,53 +20,46 @@ Open video study rooms built with Next.js, PostgreSQL, Prisma, and LiveKit.
    npm run db:seed
    ```
 
-6. Start the app:
+4. Start the app:
 
    ```bash
    npm run dev
    ```
 
-7. Open `http://localhost:3000/admin` and sign in with `ADMIN_PASSWORD` to create users (e.g. `user1`, `user2`) and assign each user a PIN.
-8. Users can then sign in at `http://localhost:3000/signin` using their assigned username and PIN to view and join live study rooms.
+## Google Sign-In Setup
 
-## LiveKit setup
+1. Go to Google Cloud Console → **APIs & Services → Credentials → Create OAuth client ID (Web application)**.
+2. Add Authorized redirect URIs:
+   - Local: `http://localhost:3000/api/auth/callback/google`
+   - Production: `https://YOUR-VERCEL-DOMAIN.vercel.app/api/auth/callback/google`
+3. Copy Client ID into `AUTH_GOOGLE_ID` and Client Secret into `AUTH_GOOGLE_SECRET`.
+4. Generate `AUTH_SECRET` with `openssl rand -base64 32` and set `AUTH_TRUST_HOST="true"`.
 
-For a local LiveKit server:
+## Supabase Setup
 
-```dotenv
-LIVEKIT_URL="ws://localhost:7880"
-NEXT_PUBLIC_LIVEKIT_URL="ws://localhost:7880"
-LIVEKIT_API_KEY="devkey"
-LIVEKIT_API_SECRET="secret"
-```
+1. Create a project in Supabase.
+2. Open **Connect** (or **Project Settings → Database**) and copy the **Session pooler** (port `5432`) PostgreSQL URI into `DATABASE_URL`.
+3. Run `npm run db:push` and `npm run db:seed` against that `DATABASE_URL` so all tables (`User`, `Account`, `Session`, `Room`, `CallHistory`, `Report`) are created.
 
-For LiveKit Cloud, use the WebSocket URL and API credentials from your project. Only environment values need to change.
+## Vercel Environment Variables
 
-Open a room, complete the pre-join preview, then join. The server issues a 10-minute token using the signed-in database user ID. The Silent Study room does not receive microphone publishing permission.
+Set these in **Vercel → Project → Settings → Environment Variables**:
 
-## Admin & Moderation
+- `DATABASE_URL`
+- `AUTH_SECRET`
+- `AUTH_GOOGLE_ID`
+- `AUTH_GOOGLE_SECRET`
+- `AUTH_TRUST_HOST="true"`
+- `LIVEKIT_URL`
+- `NEXT_PUBLIC_LIVEKIT_URL`
+- `LIVEKIT_API_KEY`
+- `LIVEKIT_API_SECRET`
+- `ADMIN_EMAILS` (comma-separated admin Google emails)
+- `CRON_SECRET`
 
-Visit `/admin` and sign in with `ADMIN_PASSWORD` to:
+## Features
 
-- Create users with a username and PIN
-- Update user PINs, ban/unban, or delete users
-- Review and update reports
-- Remove a participant from a room
-- Close a user-created room
-
-Permanent rooms cannot be closed. Participant reports include a reason and optional note. Hiding a participant affects only the current browser.
-
-## Testing
-
-```bash
-npm test
-npm run lint
-npm run build
-```
-
-## Deployment (Vercel)
-
-1. Use a managed PostgreSQL database and set `DATABASE_URL` to its pooled connection string.
-2. Set `AUTH_SECRET`, `ADMIN_PASSWORD`, LiveKit credentials (`LIVEKIT_URL`, `NEXT_PUBLIC_LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`), and `CRON_SECRET`.
-3. Run `npm run db:push` and `npm run db:seed` against the production database.
-4. `vercel.json` configures `GET /api/cron/cleanup` daily at 00:00 UTC with `Authorization: Bearer <CRON_SECRET>`.
+- **Direct Google Sign-In**: Users sign in directly with Google at `/signin`.
+- **Open Study Rooms**: Join seeded or user-created LiveKit video/audio rooms.
+- **Calls & Call History** (`/calls`): View your call history and directly call any signed-in member with one click.
+- **Admin Moderation** (`/admin`): Accessible to emails in `ADMIN_EMAILS` to view users, recent calls, and reports, ban/unban users, remove participants, or close rooms.

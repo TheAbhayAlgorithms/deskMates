@@ -14,35 +14,94 @@ enum ReportStatus {
 }
 
 model User {
-  id          String   @id @default(cuid())
-  username    String   @unique
-  displayName String?
-  pinHash     String
-  isBanned    Boolean  @default(false)
-  createdAt   DateTime @default(now())
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  isBanned      Boolean   @default(false)
+  createdAt     DateTime  @default(now())
 
-  createdRooms Room[]   @relation("RoomCreator")
-  reportsMade  Report[] @relation("ReportReporter")
-  reportsGot   Report[] @relation("ReportReported")
+  createdRooms Room[]        @relation("RoomCreator")
+  reportsMade  Report[]      @relation("ReportReporter")
+  reportsGot   Report[]      @relation("ReportReported")
+  callsMade    CallHistory[] @relation("CallCaller")
+  callsGot     CallHistory[] @relation("CallCallee")
+  accounts     Account[]
+  sessions     Session[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
 }
 
 model Room {
-  id             String   @id @default(cuid())
-  slug           String   @unique
-  name           String
-  topic          String
-  maxParticipants Int     @default(6)
-  isPermanent    Boolean  @default(false)
-  micDisabled    Boolean  @default(false)
-  creatorId      String?
-  lastActiveAt   DateTime @default(now())
-  createdAt      DateTime @default(now())
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  name            String
+  topic           String
+  maxParticipants Int      @default(6)
+  isPermanent     Boolean  @default(false)
+  micDisabled     Boolean  @default(false)
+  creatorId       String?
+  lastActiveAt    DateTime @default(now())
+  createdAt       DateTime @default(now())
 
-  creator  User?    @relation("RoomCreator", fields: [creatorId], references: [id], onDelete: SetNull)
-  reports  Report[]
+  creator User?    @relation("RoomCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  reports Report[]
 
   @@index([isPermanent, lastActiveAt])
   @@index([creatorId])
+}
+
+model CallHistory {
+  id        String   @id @default(cuid())
+  callerId  String
+  calleeId  String?
+  roomSlug  String
+  roomName  String
+  startedAt DateTime @default(now())
+
+  caller User  @relation("CallCaller", fields: [callerId], references: [id], onDelete: Cascade)
+  callee User? @relation("CallCallee", fields: [calleeId], references: [id], onDelete: SetNull)
+
+  @@index([callerId, startedAt])
+  @@index([calleeId, startedAt])
 }
 
 model Report {
