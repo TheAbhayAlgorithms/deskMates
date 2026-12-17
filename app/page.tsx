@@ -32,7 +32,7 @@ export default async function Home({
     <main className="mx-auto min-h-screen max-w-5xl px-6 py-10">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-sm font-medium text-indigo-600">StudyRooms</p>
+          <p className="text-sm font-medium text-indigo-600">DeskMates</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Open study rooms</h1>
         </div>
         <div className="flex items-center gap-3">

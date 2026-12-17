@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "StudyRooms",
-  description: "Open video study rooms for focused study sessions",
+  title: "DeskMates — Focus Together",
+  description: "Open video study rooms and direct calls for focused sessions with your desk mates",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

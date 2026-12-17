@@ -8,7 +8,7 @@ export default function RulesPage() {
 
   return (
     <main className="mx-auto min-h-screen max-w-2xl px-6 py-16">
-      <p className="text-sm font-medium text-indigo-600">StudyRooms</p>
+      <p className="text-sm font-medium text-indigo-600">DeskMates</p>
       <h1 className="mt-3 text-4xl font-semibold">Community rules</h1>
       <ul className="mt-8 space-y-4">
         {rules.map((rule) => (
