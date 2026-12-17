@@ -1,4 +1,6 @@
-# StudyRooms
+# DeskMates
+
+> **Status: On Hold** — All external services (Vercel deployment, Supabase database, LiveKit Cloud, and Google OAuth credentials) have been removed for now. The codebase is preserved as-is; follow the setup steps below when resuming.
 
 Open video study rooms and direct calls built with Next.js, PostgreSQL (Supabase), Prisma, Auth.js (Google), and LiveKit.
 
