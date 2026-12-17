@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { getRoomServiceClient } from "@/lib/livekit";
+import { cleanEnv, getRoomServiceClient } from "@/lib/livekit";
 import { AccessToken, TrackSource } from "livekit-server-sdk";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -78,9 +78,9 @@ export async function POST(request: NextRequest) {
         console.error("Failed to record call history:", err);
       });
 
-    const apiKey = process.env.LIVEKIT_API_KEY?.trim();
-    const apiSecret = process.env.LIVEKIT_API_SECRET?.trim();
-    const livekitUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL?.trim();
+    const apiKey = cleanEnv(process.env.LIVEKIT_API_KEY);
+    const apiSecret = cleanEnv(process.env.LIVEKIT_API_SECRET);
+    const livekitUrl = cleanEnv(process.env.NEXT_PUBLIC_LIVEKIT_URL);
 
     if (!apiKey || !apiSecret || !livekitUrl) {
       throw new Error("LIVEKIT_CONFIGURATION_MISSING");
@@ -124,8 +124,10 @@ export async function POST(request: NextRequest) {
     }
     console.error("Failed to create LiveKit token:", error);
     const detail = error instanceof Error ? error.message : "Unknown error";
+    const keyHint = cleanEnv(process.env.LIVEKIT_API_KEY).slice(0, 6);
+    const hostHint = cleanEnv(process.env.LIVEKIT_URL).replace(/^wss?:\/\//, "").split("/")[0];
     return NextResponse.json(
-      { error: `Unable to join this room (${detail}).` },
+      { error: `Unable to join this room (${detail} | key:${keyHint}... | host:${hostHint}).` },
       { status: 503 },
     );
   }
